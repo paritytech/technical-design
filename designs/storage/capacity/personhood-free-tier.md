@@ -5,7 +5,7 @@
 | **Start Date**  | 2026-09-08        |
 | **Description** | Voucher system to give People a free tier for using Capacity |
 | **Authors**     | Francisco Aguirre |
-| **Relates to**  | [Web3 Storage - Issue #43](https://github.com/paritytech/web3-storage/issues/43), [Bulletin Chain - Authorization Slots](https://github.com/paritytech/polkadot-bulletin-chain/pull/509), [People Chain - Authorization Slots](https://github.com/paritytech/individuality/pull/931) |
+| **Relates to**  | [Web3 Storage - Issue #43](https://github.com/paritytech/web3-storage/issues/43), [Bulletin Chain - Authorization Slots](https://github.com/paritytech/polkadot-bulletin-chain/pull/509), [People Chain - Authorization Slots](https://github.com/paritytech/individuality/pull/931), [TrUAPI Host Functions](./truapi-host-functions.md) |
 
 ## Summary
 
@@ -19,6 +19,26 @@ The voucher lands on Asset Hub, where a storage provider redeems it against a **
 The person owns the resulting bucket, and can grow it or keep it past the free tier by paying, without migrating.
 
 The design does not change how paid storage on Capacity works.
+
+## Key decisions
+
+Decided:
+
+- Capacity gets its own free tier and replaces Levity's, rather than Levity staying the free tier. See [Alternative 1](#1-keep-levity-as-the-free-tier).
+- "Free" means a sponsor funds an ordinary agreement the person owns. A pallet-owned pot is the sponsor, not a contract that would own the buckets. See [Funding model](#funding-model-the-sponsorship-pot) and [Alternative 2](#2-governance-funded-sponsor-contract).
+- Agreements track an owner hold and an optional sponsor hold, so refunds go back to whoever paid and the owner cannot burn the sponsor's funds. See [Owner and sponsor refactor](#owner-and-sponsor-refactor).
+- Claims reuse People Chain's `AllocateStorage` flow unchanged, so the quota is set per ring and one account per Product keeps today's unlinkability. See [Claims for Capacity](#claims-for-capacity).
+- Providers redeem vouchers in batches from terms the owner signs off-chain, so owners need no PGAS to start. See [Redemption](#redemption) and [Alternative 3](#3-owners-redeem-vouchers-themselves).
+- A provider's draw on the pot is capped by its stake. See [Exposure cap](#exposure-cap).
+
+Open (see [Unresolved Questions](#unresolved-questions)):
+
+- Which price the pot accepts, and what happens when the pot is empty.
+- Who pays the PGAS for checkpoints and agreement extrinsics, ideally one mechanism for every bucket, sponsored or not.
+- Whether `SponsoredTerms` and `redeem_sponsored` stay a separate path, or become an optional sponsor authorization on the standard agreement operations.
+- What `extend_agreement` charges, which this design and [TrUAPI Host Functions](./truapi-host-functions.md) describe differently.
+- Whether vouchers can fund a publisher's `.dot` site bucket, which [Serving `.dot` sites](./serving-dot-sites.md) depends on.
+- Replication for free tier buckets.
 
 ## Motivation
 
@@ -97,8 +117,7 @@ The trailing `× 2` accounts for forward claiming: pot funds are escrowed when a
 
 To keep free tier users from losing data, the pot should always hold more than two periods of projected cost.
 Below that reserve, the pallet stops accepting redemptions that create new agreements and keeps funding redemptions that extend existing ones.
-If the pot cannot cover `pot_share` at all, redemption fails and the voucher is kept until it expires.
-Providers could serve optimistically and hold the signed terms until the pot is refilled, but vouchers expire with their window. See [Unresolved Questions](#unresolved-questions).
+If the pot cannot cover `pot_share` at all, redemption fails and the voucher is kept until it expires. Whether providers can serve optimistically meanwhile is open, see [Unresolved Questions](#unresolved-questions).
 
 Governance parameters of the vouchers pallet:
 
@@ -179,8 +198,7 @@ PotExposure: StorageMap<ProviderId, Balance>;
 A voucher is identified by `(account, starts_at, expires_at)`, never by its position in the vector.
 This is unique because same-window grants merge.
 The owner shares that identifier with a provider so the provider can redeem it.
-Merging is borrowed from authorization slots as an optimization: fewer vouchers to store and garbage-collect.
-It may be dropped so that a person can spend one claim on a primary and others on replicas for redundancy. See [Unresolved Questions](#unresolved-questions).
+Merging is borrowed from authorization slots as an optimization: fewer vouchers to store and garbage-collect. It may be dropped to allow replicas, see [Unresolved Questions](#unresolved-questions).
 
 A voucher is redeemed once and then deleted, so no nonce is needed.
 A voucher that is never redeemed expires with its window.
@@ -220,7 +238,17 @@ const SPONSORED_TERM_CONTEXT: &'static str = "sponsored-term-v1:";
 - `paid_amount` is the owner's share, held as the owner's contribution at redemption. It must cover exactly what the pot does not. It is also how a sponsored bucket grows beyond the voucher's bytes.
 - `redeem_by` bounds how long the provider can sit on signed terms before redeeming. It is clamped to the window, but should be a matter of hours, so providers redeem promptly and shorten the window for double redemption.
 
-Redemption fails, and the voucher stays in place, when: the voucher does not exist or has expired, the submitting provider is not `provider`, `redeem_by` has passed, `paid_amount` is short of the owner's share, the owner's balance cannot cover `paid_amount`, the pot cannot cover `pot_share`, the pot is below its reserve and `target` is `New` or `Replica`, or the provider's exposure cap would be exceeded.
+Redemption fails, and the voucher stays in place, when:
+
+- the voucher does not exist or has expired;
+- the submitting provider is not `provider`;
+- `redeem_by` has passed;
+- `paid_amount` is short of the owner's share;
+- the owner's balance cannot cover `paid_amount`;
+- the pot cannot cover `pot_share`;
+- the pot is below its reserve and `target` is `New` or `Replica`;
+- or the provider's exposure cap would be exceeded.
+
 On success the agreement is created or extended, both holds are placed, `PotExposure[provider]` grows by `pot_share`, and the voucher is deleted.
 
 ### Exposure cap
@@ -243,10 +271,12 @@ The same limit stops any single large provider from absorbing the whole pot.
 
 A sponsored bucket goes through up to four phases. Each can be the last.
 
-1. **First window.** The person claims period `P` on People Chain, a voucher for `P` appears on the owner account. The owner signs `SponsoredTerms { window: P, target: New, paid_amount: 0 }`, the provider accepts and starts taking uploads, then redeems. The agreement runs to `P.end` with the pot share escrowed as the pot's contribution. The owner checkpoints as with any bucket.
-2. **Forward booking.** The person claims `P + 1` before `P` ends. The owner signs terms with `target: Existing(bucket)`. Redemption appends the window: `expires_at := (P + 1).end`, and the pot escrows another window as the pot's contribution.
-3. **Mixed funding.** The bucket outgrows the quota. The owner calls `top_up_agreement` for the extra bytes, which holds `price × extra × remaining` as the owner's contribution. From then on the agreement has two non-zero contributions. When the person claims `P + 2`, the terms carry `max_bytes = quota + extra` and a `paid_amount` for the extra bytes. Redemption escrows the pot share as the pot's contribution and `paid_amount` as the owner's. If the owner's balance is short, redemption fails and the voucher is kept.
-4. **Owner continues alone.** The person stops claiming. The owner calls `extend_agreement`, which extends from `(P + 2).end`, not from `now`, and holds the whole cost as the owner's contribution. The pot's contribution is untouched. Any vouchers the person still claims can go to another bucket.
+1. **First window.** A `New` redemption creates the bucket, funded only by the pot until `P.end`.
+2. **Forward booking.** An `Existing(bucket)` redemption for `P + 1` appends the window, funded only by the pot.
+3. **Mixed funding.** The owner tops up for bytes beyond the quota, and later redemptions carry a `paid_amount` for them, so both contributions are non-zero.
+4. **Owner continues alone.** The person stops claiming and the owner extends the agreement from its current end, funded only by the owner. Any vouchers the person still claims can go to another bucket.
+
+The diagram below gives the steps of each phase.
 
 Phases 3 and 4 are the upgrade path: a free bucket becomes a paid one by topping it up or extending it, ownership never changes, and no data moves.
 
@@ -310,7 +340,7 @@ sequenceDiagram
 
 - No replication by default. Levity was better here, since every collator stores every blob.
 - Much more on-chain activity per free tier user than Levity: a bucket, an agreement, redemption, checkpoints.
-- The owner still needs PGAS to checkpoint unless providers are allowed to checkpoint on the owner's behalf.
+- The owner still needs PGAS to checkpoint. See [Unresolved Questions](#unresolved-questions).
 
 ## Testing, Security, and Privacy
 
@@ -354,7 +384,7 @@ Concrete per-window figures are under [Unresolved Questions](#unresolved-questio
 For a Capacity user, the free tier is one extra step: claim a voucher, then include its window in the terms negotiated with a provider.
 
 For User Agents (Polkadot Web, Polkadot Desktop, Polkadot App) the change is larger, since they take over what Levity did implicitly, but the experience shown to the user need not change.
-The host functions that Products and User Agents need are the subject of the upcoming TrUAPI host functions design.
+The host functions that Products and User Agents need are specified in [TrUAPI Host Functions](./truapi-host-functions.md).
 
 ### Compatibility
 
@@ -393,16 +423,19 @@ Letting providers batch redemptions of off-chain signed terms is cheaper and mor
 - Which price the pot accepts: the provider's announced `price_per_byte` from `ProviderSettings`, or a separate `sponsored_price_per_byte`.
 - Pricing in dotUSD rather than DOT, since provider costs are in fiat. `SponsorshipPriceCap` would then be denominated in stables.
 - When the pot is empty, redemption fails. Providers could serve optimistically and redeem once the pot is refilled, but vouchers expire with their window, so a redemption that failed for lack of funds would need a way to extend the voucher's expiry. How that is bounded is open.
-- Owners need PGAS to checkpoint. Should providers be able to submit checkpoints for sponsored buckets instead?
+- Owners need PGAS to checkpoint, and [TrUAPI Host Functions](./truapi-host-functions.md) has the same problem for paid buckets, which it solves with a swap inside `set_plan`. One mechanism for every bucket would avoid a per-funder special case: either providers may submit owner-signed checkpoints for any bucket, or the sponsor role also covers transaction fees.
 - Concrete values for `SponsorshipPriceCap`, `ExposureCapPerStakeUnit`, `MaxSlots`, the two-period reserve, and the per-ring byte quotas on People Chain. `active_people` in the cost bound is a projection.
 - `ExposureCapPerStakeUnit` must make self-dealing a worse return than staking elsewhere. What that value is, and whether it leaves honest providers enough room, is not yet worked out.
 - Self-dealing would be less attractive if anyone, not only the owner, could challenge a sponsored bucket, since the stake would then be slashable. But that requires sponsored buckets to be public, and onlookers have no reason to challenge them. Paying challengers a share of the pot would fix the incentive but is a different model.
 - Replication for free tier buckets: none in v1. Whether and how to fund a replica from the voucher is open. One option is to stop merging same-window grants, so a person can point one voucher at a primary and two at replicas. That changes how a voucher is identified, since `(account, starts_at, expires_at)` would no longer be unique.
 - Per-window on-chain cost per free tier user on Asset Hub. No figures yet.
+- Should `SponsoredTerms` and `redeem_sponsored` be folded into the standard agreement operations? Today they duplicate `AgreementTerms` and re-implement establish, extend, and replica creation, so every change to agreement terms has to be made twice. The alternative is an optional sponsor authorization on the standard operations, with a voucher as one kind of sponsor proof. That would also cover sponsors other than the pot without a third path.
+- What does `extend_agreement` charge? This design extends from the agreement's current end. [TrUAPI Host Functions](./truapi-host-functions.md#the-paid-flow) says it settles the time used and charges all bytes from now until the new end. The canonical pallet design should define it once, and both documents should link there.
+- Can vouchers fund a publisher's site bucket? [Serving `.dot` sites](./serving-dot-sites.md) leaves free sites to this design, but this design only covers per-Product buckets.
+- Should `VouchersByWindow` be dropped? Every voucher of a period expires at the same block, so cleanup through the index concentrates a whole period's deletions in one block, and the index costs a write per grant and a delete per redemption. With `MaxSlots` at 2, expired vouchers could instead be pruned whenever the owner's entry is touched, with a deposit or bounded per-block cleanup for owners who stop claiming.
+- Should forward booking use standing renewal terms? Today every period stores a voucher only for the provider to redeem and delete it hours later, after a fresh negotiation. An owner could sign `Existing(bucket)` terms once for several windows, so the grant extends the agreement directly.
 
 ## Future Directions and Related Material
 
 - Open sponsorship to anyone, not only the pot, e.g. a company funding buckets for its employees. The sponsor's contribution already supports it.
 - Split a voucher so half the bytes fund a primary and half a replica.
-- Provider-submitted checkpoints for sponsored buckets.
-- TrUAPI host functions for the User Agent and Product side of the free tier.

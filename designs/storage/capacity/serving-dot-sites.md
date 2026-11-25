@@ -5,7 +5,7 @@
 | **Start Date**  | 2026-08-31        |
 | **Description** | Publish new `.dot` sites to Capacity and let DotNS clients fetch and verify them from Capacity storage providers. |
 | **Authors**     | Francisco Aguirre |
-| **Relates to**  | [Web3 Storage - Issue #132](https://github.com/paritytech/web3-storage/issues/132) |
+| **Relates to**  | [Web3 Storage - Issue #132](https://github.com/paritytech/web3-storage/issues/132), [Personhood Free Tier](./personhood-free-tier.md) |
 
 ## Summary
 
@@ -16,6 +16,25 @@ DotNS gains a new content record that carries the Capacity `bucket_id`, the cont
 Clients look up the bucket's storage providers on Asset Hub, download the content over HTTPS, rebuild the Merkle tree from the chunks and check the root against `data_root`.
 
 Capacity does not gain IPFS or bitswap support. The DotNS reference format changes instead.
+
+## Key decisions
+
+Decided:
+
+- New sites are published to Capacity, not Levity. See [Alternative 1](#1-keep-dot-site-hosting-on-levity-indefinitely).
+- Capacity keeps its own hashing and does not produce IPFS CIDs. See [Alternative 2](#2-change-capacitys-hashing-to-match-ipfs-cids).
+- No bitswap. Providers serve over plain HTTPS. See [Alternative 3](#3-serve-ipfs-cids-over-bitswap-from-capacity-providers).
+- Sites keep today's CAR format, stored as one blob, with a `format` field reserved for a Capacity-native format. See [Site format](#site-format).
+- A new DotNS record carries `bucket_id`, `data_root`, and `content_length`, because a content root alone does not say where the data lives. See [The new DotNS record](#the-new-dotns-record).
+- The client verifies the provider's MMR inclusion proof and rebuilds the content root itself, and never starts a challenge on its own. See [Client fetch flow](#client-fetch-flow).
+
+Open (see [Unresolved Questions](#unresolved-questions)):
+
+- Whether to register an EIP-1577 `protoCode`.
+- Whether to cache verified sites by `data_root` and take the MMR proof off the page-load path.
+- Whether to add one runtime API that returns everything the fetch flow needs.
+- Whether site fetches and `remoteStorage.read` in [TrUAPI Host Functions](./truapi-host-functions.md) share one verified-read client.
+- Whether the free tier can fund a publisher's site bucket.
 
 ## Motivation
 
@@ -32,7 +51,7 @@ Storage is also limited: every collator stores every blob, so the system does no
 Capacity storage agreements have a duration chosen by the publisher.
 The only constraint is the provider's `min_duration` and `max_duration`, which the chain does not cap.
 Publishers could reasonably store a site for a year or more.
-Payment in Capacity is of the form `payment = price_per_byte * bytes * duration` but the actual price of storing a site for a year will depend on the market.
+The price of storing a site for a year depends on the market, see Capacity's [economics](https://github.com/paritytech/web3-storage/blob/dev/docs/design/scalable-web3-storage.md).
 Storage agreements can be extended by paying more and neither `bucket_id` nor `data_root` changes.
 A publisher can therefore pay for a site once and leave it alone until the agreement is about to expire, and the DotNS record never needs updating on extension.
 
@@ -44,7 +63,7 @@ A publisher can therefore pay for a site once and leave it alone until the agree
 
 ### Non-goals
 
-- Free `.dot` sites for users with proven Personhood. This is covered by the upcoming Humanity Free Tier design.
+- Free `.dot` sites for users with proven Personhood. The [Personhood Free Tier](./personhood-free-tier.md) gives people free per-Product buckets. Whether it can also fund a publisher's site bucket is open there.
 - IPFS or bitswap support in Capacity.
 
 ## Stakeholders
@@ -63,7 +82,7 @@ No one listed here has been consulted yet. The Storage team is writing this desi
 Levity identifies content by IPFS CID. Small content is a single raw block hashed with blake2b-256.
 Larger content is chunked client-side into 1 MiB raw blocks with a UnixFS dag-pb root that ties them together.
 
-Capacity identifies content by `data_root`: blake2b-256 over 256 KiB chunks today, with content-defined chunking planned, committed to a zero-padded binary Merkle tree.
+Capacity identifies content by `data_root`: blake2b-256 over 256 KiB chunks today, with content-defined chunking planned, committed to a zero-padded binary Merkle tree. The [implementation details](https://github.com/paritytech/web3-storage/blob/dev/docs/design/scalable-web3-storage-implementation.md) specify the chunking and tree.
 
 The two identifiers are incompatible in general, and neither says where the data lives.
 On Levity that does not matter because every collator has every blob.
@@ -143,7 +162,7 @@ Sites are published to public buckets. Private buckets, once Capacity supports t
 
 ## Drawbacks
 
-- Publishing to Capacity costs money, while publishing to Levity stays free and supported. There is no free Capacity path until the Humanity Free Tier lands.
+- Publishing to Capacity costs money, while publishing to Levity stays free and supported. There is no free Capacity path for sites unless the [Personhood Free Tier](./personhood-free-tier.md) can fund site buckets.
 - The User Agents carry two resolution paths during the transition.
 - The new `protoCode` is unknown to ENS tooling outside Trinity until it is registered.
 - Fetching from Polkadot Web depends on providers keeping permissive CORS headers.
@@ -159,9 +178,8 @@ Sites are published to public buckets. Private buckets, once Capacity supports t
 
 ### Security
 
-When fetching from Capacity, the client performs two checks: the MMR inclusion proof against the on-chain bucket commitment, and the rebuilt Merkle root against `data_root` from the DotNS record.
-A failure in either check is treated the same as an unreachable provider: the client falls back to the next provider, whether primary or replica.
-Challenges remain available to the user as described in the fetch flow, but are never issued automatically.
+The client performs the two checks in steps 4 and 5 of the [fetch flow](#client-fetch-flow) and treats a failure in either like an unreachable provider, falling back to the next provider, primary or replica.
+Challenges are offered to the user, never issued automatically.
 
 ### Privacy
 
@@ -183,9 +201,9 @@ During the transition, `bulletin-deploy` chunks the same bundle twice: 1 MiB blo
 
 ### Compatibility
 
-DotNS gains a new record kind. Remaining compatible with ENS tooling outside Trinity would require registering a new EIP-1577 `protoCode`.
+DotNS gains a new record kind. Compatibility with ENS tooling outside Trinity depends on the `protoCode` question in [Unresolved Questions](#unresolved-questions).
 
-Capacity does not change. Fetching from Polkadot Web relies on the providers' default CORS policy.
+Capacity does not change.
 
 ## Alternatives Considered
 
@@ -216,8 +234,14 @@ On top of that, Capacity providers only run an HTTP server, so serving bitswap m
 
 - Should we register an EIP-1577 `protoCode` for Capacity to remain compliant with ENS tooling?
 - What is the exact user experience for offering a challenge after a failed fetch?
+- Should the User Agents cache a verified site by `data_root`? The content is immutable for a given `data_root`, so a return visit would only resolve the DotNS record and render from cache if `data_root` is unchanged, with no runtime API calls, provider contact, or download.
+- Should the MMR inclusion proof leave the page-load path? Step 5 already proves the bytes are right. The proof only shows the provider is liable, which matters for a challenge, not for rendering. It could run alongside the download, or be cached per `(bucket_id, data_root, commitment)`.
+- Should Capacity add one runtime API, such as `bucket_serving_info(bucket_id)`, that returns the providers, their multiaddrs, and the commitment? Step 2 is otherwise at least three light-client round trips before the first byte. Without it, `bucket_info` and `bucket_agreements` can run together, and `provider_info` can be fetched only for the chosen provider.
+- Should the client fetch the CAR file in one streaming GET, hashing chunks as they arrive, rather than one request per chunk?
+- Should site fetches and `remoteStorage.read` in [TrUAPI Host Functions](./truapi-host-functions.md) share one client primitive for verified bucket reads: provider discovery, inclusion proof against the checkpointed root, and fallback between providers? Today the two paths are specified separately, and only this one checks the root against the chain.
+- Can publishing submit the checkpoint and the DotNS record write in one `batch_all`, so it waits for finality once? DotNS is a contract, so this depends on calling it from a batch.
 
 ## Future Directions and Related Material
 
-- Humanity Free Tier: free `.dot` sites for users with proven Personhood, important for adoption. Covered in a separate document.
+- Free `.dot` sites for users with proven Personhood, important for adoption, if the [Personhood Free Tier](./personhood-free-tier.md) is extended to site buckets.
 - `format = 1` is reserved for a Capacity-native filesystem format.

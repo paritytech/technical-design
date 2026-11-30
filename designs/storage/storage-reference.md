@@ -41,8 +41,10 @@ Capacity (technical-design #7), the preimage API.
   Providers look up by hash alone. `bucket_id` gates access and tells which providers hold the data.
 - The same bytes get different 32-byte ids on the two systems: Levity hashes `data`, Capacity
   hashes `0x00 ‖ data`.
-- technical-design #5 defines a DotNS-only record. Its tree description is outdated, its transition
-  cannot work with one `contenthash` slot, and its proof step does not exist in the provider API.
+- This design continues [technical-design #5](https://github.com/paritytech/technical-design/pull/5),
+  which introduced a Capacity record for DotNS. It extends that record to every place a reference
+  appears and takes in the points from its review: the current Capacity tree, a transition that
+  works with one `contenthash` slot, and a read path without the MMR proof step.
 - technical-design #11 asks for a generic reference and has no owner.
 
 Requirements:
@@ -101,7 +103,7 @@ varint(bucket_id)                                               locator
   RFC 9162 tree shape. A new chunk size or tree shape gets a new code.
 - `codec`: what the bytes are. `raw` 0x55 for a blob, `car` 0x0202 for a site packed as a CAR.
 - `chain`: bucket ids are a per-chain counter and Capacity has no chain identity
-  (web3-storage #597).
+  (web3-storage #597). Genesis hash or some chain id is open, see D4.
 - Left out: providers (read from chain), MMR leaf index or proof, "latest in bucket".
 
 ```
@@ -312,7 +314,7 @@ TypeScript package for the Node tools.
 | D1 | Identity as a CID with a tree-hash multihash, or a plain struct | CID | Storage, Hosts |
 | D2 | **`size` in the reference: variant A or B** (web3-storage #638) | A | Storage, Hosts |
 | D3 | The two new codes and their names | Private-use now, register later | Storage |
-| D4 | `chain`: 32-byte genesis hash, shorter prefix, or from the stack descriptor | 32 bytes | Storage, Hosts |
+| D4 | **How `chain` is identified: genesis hash or some chain id** (para id, CAIP-2 style id, stack descriptor role). A genesis hash changes on every testnet reset; a chain id needs a registry | 32-byte genesis hash | Storage, Hosts |
 | D5 | Text record key and list syntax | `content.alt`, comma-separated | DotNS, Hosts |
 | D6 | Site packaging: CAR blob or Capacity file tree | CAR blob | Storage, Applied engineering |
 | D7 | Immutable only, or also links by sequence number | Immutable only | Storage |

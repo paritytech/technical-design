@@ -5,7 +5,7 @@
 | **Start Date**  | 2026-11-30                                                                                        |
 | **Description** | One reference format that lets DotNS records and host APIs point at content on Levity or Capacity. |
 | **Authors**     | Branislav Kontur                                                                                  |
-| **Relates to**  | technical-design #5, #7, #11, #14; web3-storage #597, [#638](https://github.com/paritytech/web3-storage/issues/638); polkadot-bulletin-chain #861 |
+| **Relates to**  | [technical-design #5](https://github.com/paritytech/technical-design/pull/5), [#7](https://github.com/paritytech/technical-design/pull/7), [#11](https://github.com/paritytech/technical-design/issues/11), [#14](https://github.com/paritytech/technical-design/pull/14); [web3-storage #597](https://github.com/paritytech/web3-storage/issues/597), [#638](https://github.com/paritytech/web3-storage/issues/638); [polkadot-bulletin-chain #861](https://github.com/paritytech/polkadot-bulletin-chain/pull/861) |
 
 > [!NOTE]
 > **Draft for discussion.** Nothing here is agreed yet. It needs triage and has to be aligned with
@@ -31,7 +31,7 @@ reference**: namespace, content identity, location. It covers Levity CIDs unchan
 A DotNS name can hold several references to the same content, one per backend.
 
 Out of scope: DotNS contract changes (none needed), IPFS or bitswap on Capacity, product writes to
-Capacity (technical-design #7), the preimage API.
+Capacity ([technical-design #7](https://github.com/paritytech/technical-design/pull/7)), the preimage API.
 
 ## Motivation
 
@@ -45,7 +45,7 @@ Capacity (technical-design #7), the preimage API.
   which introduced a Capacity record for DotNS. It extends that record to every place a reference
   appears and takes in the points from its review: the current Capacity tree, a transition that
   works with one `contenthash` slot, and a read path without the MMR proof step.
-- technical-design #11 asks for a generic reference and has no owner.
+- [technical-design #11](https://github.com/paritytech/technical-design/issues/11) asks for a generic reference and has no owner.
 
 Requirements:
 
@@ -103,7 +103,7 @@ varint(bucket_id)                                               locator
   RFC 9162 tree shape. A new chunk size or tree shape gets a new code.
 - `codec`: what the bytes are. `raw` 0x55 for a blob, `car` 0x0202 for a site packed as a CAR.
 - `chain`: bucket ids are a per-chain counter and Capacity has no chain identity
-  (web3-storage #597). Genesis hash or some chain id is open, see D4.
+  ([web3-storage #597](https://github.com/paritytech/web3-storage/issues/597)). Genesis hash or some chain id is open, see D4.
 - Left out: providers (read from chain), MMR leaf index or proof, "latest in bucket".
 
 ```
@@ -129,7 +129,7 @@ Shared with [web3-storage #638](https://github.com/paritytech/web3-storage/issue
 | Size known before contacting a provider | Yes | No |
 | Reference can contradict itself | Yes: `size` may not match `data_root`. Hard failure | No |
 | Length | 1 to 9 bytes more | — |
-| Bare roots (`ContentRoot` in technical-design #7) | Still need the tree walk | Same mechanism |
+| Bare roots (`ContentRoot` in [technical-design #7](https://github.com/paritytech/technical-design/pull/7)) | Still need the tree walk | Same mechanism |
 
 A site downloaded whole works with either. Proposed: A, with the tree walk as the fallback for bare
 roots.
@@ -168,7 +168,7 @@ Fetching from Capacity:
 2. Read `Buckets[bucket_id].primary_providers` and each `Providers[account].multiaddr`; keep the
    HTTPS ones. The descriptor's `storage-provider` URLs work as a first step.
 3. Whole download: read all chunks with `GET /read` (at most 4 MiB per response), rebuild the tree,
-   compare with `data_root`. Use `GET /blob/{data_root}` instead once it exists (#638).
+   compare with `data_root`. Use `GET /blob/{data_root}` instead once it exists ([#638](https://github.com/paritytech/web3-storage/issues/638)).
 4. Range read: check each chunk's inclusion proof, with the chunk count from `size` (A) or from a
    tree walk (B).
 5. Bad proof or error: next provider. Verified content whose length differs from `size`: the record
@@ -224,21 +224,21 @@ a reference type in two places, and this is the intended one:
 
 | Repo | Change | Size |
 |---|---|---|
-| technical-design | This design; #5 becomes "sites on Capacity" on top of it; closes #11 | M |
-| trinity-user-agents, RFCs | `docs/rfcs/product-manifest.md:94,270` ("IPFS codec only"); format RFC with vectors | M |
-| host-spec | §N.2, §N.4, §F.1, §F.6, §F.7 | S |
-| multiformats/multicodec | Register two codes | S |
-| web3-storage | `data_root` spec with vectors; genesis hash in `/info` (#597); HTTPS multiaddr (#619); published packages (#516) | M |
-| trinity-user-agents, Rust core | `StorageRef` codec; provider fetch and verify; `stack.rs` reads `services[]` and the Capacity chain; new image variants; uniffi and wasm exports | L |
-| trinity-user-agents, iOS and Android | Use the core decoder; read `content.alt`; cache keys | M each |
-| dotli-community | `packages/resolver`, `content`, `storage`, `protocol`, `config` | L |
-| polkadot-desktop | `ipfs/service.ts`, `manifest/gateway.ts`, environment schema | M |
-| brevity-dozer | `brevity-product-loader` | M |
-| useragent-kit | `crates/host-encoding`, `host-chain-core` | M |
-| polkadot-app-deploy | Encoder; `dotns.ts:4712-4725` (throws unless IPFS); `manifest/byte-budget.ts`; Capacity upload | L |
-| dotns-sdk | CLI `bulletin/cid.ts`, `commands/contentHash.ts`; UI resolver store | M |
-| product-sdk | `packages/renderer/src/validate.ts`; `packages/cloud-storage` if products get references | M |
-| dotns contracts | None | — |
+| [technical-design](https://github.com/paritytech/technical-design) | This design; [#5](https://github.com/paritytech/technical-design/pull/5) becomes "sites on Capacity" on top of it; closes [#11](https://github.com/paritytech/technical-design/issues/11) | M |
+| [trinity-user-agents](https://github.com/paritytech/trinity-user-agents), RFCs | [`docs/rfcs/product-manifest.md`](https://github.com/paritytech/trinity-user-agents/blob/be155df1d7364706fe8ec0ba55678cbf10296906/docs/rfcs/product-manifest.md#L94) lines 94, 270 ("IPFS codec only"); format RFC with vectors | M |
+| [host-spec](https://github.com/paritytech/host-spec) | [§N.2, §N.4](https://github.com/paritytech/host-spec/blob/adb3989208ae1c2107dbf0159611353e6989422c/spec/N-shared-infrastructure.md), [§F.1, §F.6, §F.7](https://github.com/paritytech/host-spec/blob/adb3989208ae1c2107dbf0159611353e6989422c/spec/F-manifests.md) | S |
+| [multiformats/multicodec](https://github.com/multiformats/multicodec) | Register two codes | S |
+| [web3-storage](https://github.com/paritytech/web3-storage) | `data_root` spec with vectors; genesis hash in `/info` ([#597](https://github.com/paritytech/web3-storage/issues/597)); HTTPS multiaddr ([#619](https://github.com/paritytech/web3-storage/issues/619)); published packages ([#516](https://github.com/paritytech/web3-storage/issues/516)) | M |
+| [trinity-user-agents](https://github.com/paritytech/trinity-user-agents), Rust core | `StorageRef` codec; provider fetch and verify; [`stack.rs`](https://github.com/paritytech/trinity-user-agents/blob/be155df1d7364706fe8ec0ba55678cbf10296906/rust/crates/truapi/src/stack.rs#L66-L87) reads `services[]` and the Capacity chain; new image variants; uniffi and wasm exports | L |
+| [trinity-user-agents](https://github.com/paritytech/trinity-user-agents), iOS and Android | Use the core decoder; read `content.alt`; cache keys | M each |
+| [dotli-community](https://github.com/paritytech/dotli-community) | `packages/resolver`, `content`, `storage`, `protocol`, `config` | L |
+| [polkadot-desktop](https://github.com/paritytech/polkadot-desktop) | `ipfs/service.ts`, `manifest/gateway.ts`, environment schema | M |
+| [brevity-dozer](https://github.com/paritytech/brevity-dozer) | `brevity-product-loader` | M |
+| [useragent-kit](https://github.com/paritytech/useragent-kit) | `crates/host-encoding`, `host-chain-core` | M |
+| [polkadot-app-deploy](https://github.com/paritytech/polkadot-app-deploy) | Encoder; [`dotns.ts`](https://github.com/paritytech/polkadot-app-deploy/blob/808f6f7340c3642a962e41e53449a4d5dd430d89/src/dotns.ts#L4712-L4725) (throws unless IPFS); [`manifest/byte-budget.ts`](https://github.com/paritytech/polkadot-app-deploy/blob/808f6f7340c3642a962e41e53449a4d5dd430d89/src/manifest/byte-budget.ts); Capacity upload | L |
+| [dotns-sdk](https://github.com/paritytech/dotns-sdk) | CLI `bulletin/cid.ts`, `commands/contentHash.ts`; UI resolver store | M |
+| [product-sdk](https://github.com/paritytech/product-sdk) | `packages/renderer/src/validate.ts`; `packages/cloud-storage` if products get references | M |
+| [dotns](https://github.com/paritytech/dotns) contracts | None | — |
 
 ## Existing contenthash decoders
 
@@ -272,7 +272,7 @@ TypeScript package for the Node tools.
 
 - Shared test vectors: both namespaces, text form, bare-CID shorthand, unknown namespace, unknown
   tag; tree roots for 1 chunk, 2 chunks and a short last chunk; a chunk proof with a wrong count.
-- Local end-to-end: `ppn` (previewnet-engine) with dot.li in `rpc-gateway` mode.
+- Local end-to-end: `ppn` ([previewnet-engine](https://github.com/paritytech/previewnet-engine)) with dot.li in `rpc-gateway` mode.
 - Integrity depends only on the identity. Chain, bucket and provider are untrusted.
 - A provider serves any hash it holds to anyone who names a bucket it serves. Fine for public
   sites, not for private data.
@@ -290,7 +290,7 @@ TypeScript package for the Node tools.
 
 | Alternative | Why not |
 |---|---|
-| SCALE struct under a new `contenthash` kind (technical-design #5) | DotNS-only; own version and format fields; unusable in CID-typed slots |
+| SCALE struct under a new `contenthash` kind ([technical-design #5](https://github.com/paritytech/technical-design/pull/5)) | DotNS-only; own version and format fields; unusable in CID-typed slots |
 | CID with an identity multihash over `SCALE(bucket_id, data_root)` | Not a hash; puts location into identity |
 | Capacity reference under `0xe301` | Old hosts and gateways try IPFS and fail with a misleading error |
 | Both references in one `contenthash` value | Breaks every old host |
@@ -302,8 +302,8 @@ TypeScript package for the Node tools.
 - [EIP-1577](https://eips.ethereum.org/EIPS/eip-1577)
 - [multicodec table](https://github.com/multiformats/multicodec/blob/master/table.csv), private-use range `0x300000–0x3FFFFF`
 - Filecoin piece CIDs; FRC-0069 puts the size into the multihash
-- Capacity design: `web3-storage/docs/design/scalable-web3-storage.md`
-- Checked against web3-storage `babd2b3a`, polkadot-bulletin-chain `5f51d6fd`, trinity-user-agents `be155df1d`, host-spec `adb3989`
+- Capacity design: [`web3-storage/docs/design/scalable-web3-storage.md`](https://github.com/paritytech/web3-storage/blob/babd2b3abaa14e9cc8f4996c6ca1ea38caf4a53f/docs/design/scalable-web3-storage.md)
+- Checked against web3-storage [`babd2b3a`](https://github.com/paritytech/web3-storage/commit/babd2b3abaa14e9cc8f4996c6ca1ea38caf4a53f), polkadot-bulletin-chain [`5f51d6fd`](https://github.com/paritytech/polkadot-bulletin-chain/commit/5f51d6fd0a3e297b479bf16508ac9d72edf7a629), trinity-user-agents [`be155df1d`](https://github.com/paritytech/trinity-user-agents/commit/be155df1d7364706fe8ec0ba55678cbf10296906), host-spec [`adb3989`](https://github.com/paritytech/host-spec/commit/adb3989208ae1c2107dbf0159611353e6989422c)
 
 ## Unresolved Questions
 
@@ -312,34 +312,34 @@ TypeScript package for the Node tools.
 | # | Decision | Proposed | Who |
 |---|---|---|---|
 | D1 | Identity as a CID with a tree-hash multihash, or a plain struct | CID | Storage, Hosts |
-| D2 | **`size` in the reference: variant A or B** (web3-storage #638) | A | Storage, Hosts |
+| D2 | **`size` in the reference: variant A or B** ([web3-storage #638](https://github.com/paritytech/web3-storage/issues/638)) | A | Storage, Hosts |
 | D3 | The two new codes and their names | Private-use now, register later | Storage |
 | D4 | **How `chain` is identified: genesis hash or some chain id** (para id, CAIP-2 style id, stack descriptor role). A genesis hash changes on every testnet reset; a chain id needs a registry | 32-byte genesis hash | Storage, Hosts |
 | D5 | Text record key and list syntax | `content.alt`, comma-separated | DotNS, Hosts |
 | D6 | Site packaging: CAR blob or Capacity file tree | CAR blob | Storage, Applied engineering |
 | D7 | Immutable only, or also links by sequence number | Immutable only | Storage |
-| D8 | Dual publishing in the transition (#5 yes, #14 no) | Yes, through `content.alt` | Storage, Applied engineering |
+| D8 | Dual publishing in the transition ([#5](https://github.com/paritytech/technical-design/pull/5) yes, [#14](https://github.com/paritytech/technical-design/pull/14) no) | Yes, through `content.alt` | Storage, Applied engineering |
 | D9 | Which backend a host tries first | Host policy | Hosts |
 | D10 | Icons: `icon.alt` or a wider `icon.cid` | `icon.alt` | Hosts |
 | D11 | Where the spec lives | trinity-user-agents RFC, linked from here | all |
 | D12 | Where the single decoder lives | Rust core plus one TypeScript package | Hosts |
 | D13 | MMR proof on the read path | Drop it | Storage |
-| D14 | Preimage API and product identifiers on Capacity (#14 options A/B/C, #7) | Out of scope | Storage, Hosts |
+| D14 | Preimage API and product identifiers on Capacity ([#14](https://github.com/paritytech/technical-design/pull/14) options A/B/C, [#7](https://github.com/paritytech/technical-design/pull/7)) | Out of scope | Storage, Hosts |
 | D15 | Which of polkadot-web, bulletin-deploy, the `-v2` mobile repos, `polkadot-desktop-community*`, triangle-js-sdks still ship | — | repo owners |
 
 ### Questions for the Storage team
 
-1. Which chain holds the Capacity pallet per network, and when does polkadot-bulletin-chain #861
-   land? (#5 and #7 say Asset Hub, #14 says Bulletin, previewnet runs a separate parachain.)
+1. Which chain holds the Capacity pallet per network, and when does [polkadot-bulletin-chain #861](https://github.com/paritytech/polkadot-bulletin-chain/pull/861)
+   land? ([#5](https://github.com/paritytech/technical-design/pull/5) and [#7](https://github.com/paritytech/technical-design/pull/7) say Asset Hub, [#14](https://github.com/paritytech/technical-design/pull/14) says Bulletin, previewnet runs a separate parachain.)
 2. When the pallet moves, are bucket ids kept, or is every site re-published?
 3. Is `leaf_version` the only thing that changes the tree?
 4. Will there be a written `data_root` spec with test vectors?
-5. Will a provider report its chain's genesis hash (#597)?
-6. Must site-hosting providers register an HTTPS DNS multiaddr with CORS (#619)?
+5. Will a provider report its chain's genesis hash ([#597](https://github.com/paritytech/web3-storage/issues/597))?
+6. Must site-hosting providers register an HTTPS DNS multiaddr with CORS ([#619](https://github.com/paritytech/web3-storage/issues/619))?
 7. Who renews an agreement for a published site, and should there be a grace period after
    `expires_at` ([When a storage agreement ends](#when-a-storage-agreement-ends))?
-8. When and under which names are the TypeScript and Rust packages published (#516)?
-9. Does `size` in the reference close the range-read question in #638, and does
+8. When and under which names are the TypeScript and Rust packages published ([#516](https://github.com/paritytech/web3-storage/issues/516))?
+9. Does `size` in the reference close the range-read question in [#638](https://github.com/paritytech/web3-storage/issues/638), and does
    `GET /blob/{data_root}` become the fetch path for a CAR site?
 
 ### Unknowns to verify
@@ -364,4 +364,4 @@ team accepts wrapping `data_root` in a CID.
 - A mutable Capacity namespace.
 - JAM DA as a namespace.
 - Cache / Metanode `get_preimage()` keyed by the identity CID.
-- Preimage lookup and product writes on Capacity (technical-design #7, #14).
+- Preimage lookup and product writes on Capacity ([technical-design #7](https://github.com/paritytech/technical-design/pull/7), [#14](https://github.com/paritytech/technical-design/pull/14)).

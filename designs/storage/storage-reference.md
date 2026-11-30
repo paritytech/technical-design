@@ -7,6 +7,18 @@
 | **Authors**     | Branislav Kontur                                                                                  |
 | **Relates to**  | technical-design #5, #7, #11, #14; web3-storage #597, [#638](https://github.com/paritytech/web3-storage/issues/638); polkadot-bulletin-chain #861 |
 
+> [!NOTE]
+> **Draft for discussion.** Nothing here is agreed yet. It needs triage and has to be aligned with
+> the other storage designs in progress:
+> [#5](https://github.com/paritytech/technical-design/pull/5) (sites on Capacity),
+> [#7](https://github.com/paritytech/technical-design/pull/7) (TrUAPI host functions),
+> [#14](https://github.com/paritytech/technical-design/pull/14) (Levity and Capacity long term),
+> [#11](https://github.com/paritytech/technical-design/issues/11) (content referencing) and
+> [web3-storage #638](https://github.com/paritytech/web3-storage/issues/638).
+> Open points are listed under [Unresolved Questions](#unresolved-questions).
+>
+> _(Prepared with the help of AI generation; facts and links still need a human check.)_
+
 Levity is Bulletin Chain storage. Capacity is Web3 Storage. `capacity-ns` and `capacity-tree-v1`
 are placeholder names for two new codes.
 

@@ -174,6 +174,29 @@ Fetching from Capacity:
 5. Bad proof or error: next provider. Verified content whose length differs from `size`: the record
    is wrong, stop.
 
+### Verifying data
+
+A host uses the chain to find the reference and, for Capacity, the providers. It checks the bytes
+locally by hashing. Neither chain is asked whether the bytes are right.
+
+| | Levity (CID) | Capacity (`data_root`) |
+|---|---|---|
+| **Host: resolve the name** (on chain) | Read `contenthash` / `content.alt` from DotNS | Same |
+| **Host: find a provider** (on chain) | | Read the bucket's providers and their endpoints on `chain` |
+| **Host: fetch** (off chain) | IPFS gateway, or bitswap from Levity nodes | HTTP from the provider |
+| **Host: verify** (off chain) | Hash each block, compare with the CID digest | Rebuild the tree, or check chunk proofs, against `data_root` |
+| **Chain: data** | In the `store` extrinsic | Not on chain |
+| **Chain: identifier** | Per item: content hash, computed by the runtime | Per bucket: `mmr_root`, signed by providers, only after `checkpoint` |
+| **Chain: proof of storage** | Every block: one random chunk from the block one retention period back | Only on a challenge: chunk proof and MMR proof, else the provider is slashed |
+
+- Hosts must verify. Several hosts skip this for CIDs today and trust the gateway; a Capacity
+  provider must not get the same trust.
+- A reference proves integrity only. It does not prove that the data is still stored (Levity
+  retention) or that a provider is liable for it (Capacity checkpoint plus MMR proof). Hosts do not
+  check either on the read path.
+- The provider lookup is one more chain read than for a CID, possibly on another chain. A provider
+  hint in the reference can skip it.
+
 ### Decisions in this design
 
 - **Sites are one CAR blob** (`codec = car`). Every host already unpacks CARs. The Capacity file
